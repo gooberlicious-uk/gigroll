@@ -13,7 +13,7 @@ A setlist for drummers playing live: songs in drag-and-drop order, short reminde
 
 ## Open it
 
-GigRoll is hosted on GitHub Pages at **https://gooberlicious-uk.github.io/gigroll/**. Send that link to the band; nobody needs an account.
+GigRoll is hosted on GitHub Pages at **https://gigroll.thelastcallsocialclub.co.uk/**. Send that link to the band; nobody needs an account. (The old gooberlicious-uk.github.io/gigroll address redirects there, but each address keeps its own saved sets, so add the new one to the home screen.)
 
 1. Open the link on each device:
    - **iPhone / iPad (Safari):** Share button, then **Add to Home Screen**.
@@ -27,6 +27,8 @@ Each device keeps its own copy of the set. To move a set between devices, use **
 1. Change `index.html`.
 2. Raise `VERSION` in `sw.js` (for example from `gigroll-v9` to `gigroll-v10`) so installed copies pick up the new version.
 3. Commit and push to `main`. GitHub Pages republishes within a minute or two, and each device gets the new version the next time it opens the app with signal.
+
+Leave the `CNAME` file in place: it holds the custom domain, and deleting it switches the site back to the github.io address.
 
 To try changes before pushing, serve the folder from any local web server (for example `python -m http.server 8765`) and open http://localhost:8765/.
 
