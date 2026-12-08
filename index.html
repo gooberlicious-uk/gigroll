@@ -77,9 +77,11 @@ main{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);min-he
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .chip{border:1px solid var(--line);border-radius:999px;padding:2px 12px;font-size:15px;color:var(--mute);white-space:nowrap}
 .metro{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:16px;display:grid;gap:14px;align-content:start}
-.bpmrow{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;align-items:center;gap:10px}
-.nudge{height:64px;border-radius:16px;background:var(--panel2);border:1px solid var(--line);font:500 36px/1 Barlow,sans-serif}
-.big{text-align:center}
+/* tempo row: + and − stacked on the left, the BPM in the middle, Tap on the right at the full height of the row */
+.bpmrow{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:10px}
+.nudges{display:grid;grid-auto-rows:minmax(56px,1fr);gap:8px}
+.nudge{border-radius:16px;background:var(--panel2);border:1px solid var(--line);font:500 36px/1 Barlow,sans-serif}
+.big{text-align:center;display:grid;align-content:center}
 .big b{display:block;font:700 clamp(72px,min(12vw,16vh),150px)/.88 var(--cond);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .big span{display:block;color:var(--mute);font-size:15px;margin-top:4px}
 .livebox{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
@@ -89,10 +91,13 @@ main{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);min-he
 .pulse i b{position:absolute;inset:-1px;border-radius:inherit;background:var(--tape);opacity:0}
 .pulse i.one b{background:var(--hit)}
 .noacc .pulse i.one b{background:var(--tape)}
-.mctl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
 .play{min-height:64px;border-radius:16px;background:var(--tape);color:var(--ontape);font:700 28px/1 var(--cond);display:flex;align-items:center;justify-content:center;gap:10px}
 .play.on{background:var(--ink);color:var(--dark)}
-.tapb{min-height:64px;min-width:100px;border-radius:16px;background:var(--panel2);border:1px solid var(--line);font:700 24px/1 var(--cond)}
+.tapb{border-radius:16px;background:var(--panel2);border:1px solid var(--line);font:700 24px/1 var(--cond)}
+/* each tap flashes the button in the main colour (Tap here and Tap tempo in the song editor) */
+@keyframes tapPulse{from{background:var(--tape);border-color:var(--tape);color:var(--ontape);transform:scale(1.06)}}
+@keyframes tapFlash{from{background:var(--tape);border-color:var(--tape);color:var(--ontape)}}
+.tapped{animation:tapPulse .3s ease-out}
 .notes{font-size:clamp(19px,2.1vw,24px);line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;max-width:62ch}
 .notes:empty::before{content:"No notes for this song. Tap Edit to add some.";color:var(--mute)}
 .lyrics{font-size:var(--lsize,24px);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;max-width:40em}
@@ -161,13 +166,13 @@ main{display:block}
 .stitle{font-size:clamp(32px,9vw,44px)}
 .big b{font-size:clamp(76px,24vw,112px)}
 .bpmrow{grid-template-columns:56px minmax(0,1fr) 56px}
-.nudge{height:56px}
+.nudges{grid-auto-rows:minmax(48px,1fr)}
 body.lock{overflow:hidden}
 .brand h1{font-size:24px}
 .seg span{display:none}
 .seg button{padding:0 10px}
 }
-@media(prefers-reduced-motion:reduce){.stage,.stage.open{transition:none}}
+@media(prefers-reduced-motion:reduce){.stage,.stage.open{transition:none}.tapped{animation-name:tapFlash}}
 </style>
 </head>
 <body>
@@ -196,13 +201,13 @@ body.lock{overflow:hidden}
         <div class="shead" id="shead"><h2 class="stitle" id="stTitle"></h2><div class="chips"><span class="chip" id="stSig"></span><span class="chip" id="stKey"></span></div></div>
         <div class="metro" id="metro">
           <div class="bpmrow">
-            <button class="nudge" id="minus" aria-label="Slower">−</button>
+            <div class="nudges"><button class="nudge" id="plus" aria-label="Faster">+</button><button class="nudge" id="minus" aria-label="Slower">−</button></div>
             <div class="big"><b id="stBpm">120</b><span>BPM</span></div>
-            <button class="nudge" id="plus" aria-label="Faster">+</button>
+            <button class="tapb" id="stTap">Tap</button>
           </div>
           <div class="livebox" id="liveBox" hidden><button class="btn small" id="liveReset"></button><button class="btn small" id="liveSave"></button></div>
           <div class="pulse" id="pulse" aria-hidden="true"><i><b></b></i></div>
-          <div class="mctl"><button class="play" id="play"></button><button class="tapb" id="stTap">Tap</button></div>
+          <button class="play" id="play"></button>
         </div>
         <div class="notes" id="stNotes"></div>
         <div class="lyrics" id="lyrics"></div>
@@ -338,7 +343,7 @@ function renderStage(){
   if(s.id!==shownId){shownId=s.id;$('.sbody').scrollTop=0}
   met.setTempo(bpmOf(s),s.sig);showBpm();
   const nx=data.songs[i+1];
-  $('#nextName').textContent=nx?`${nx.title} · ${nx.bpm}`:'End of set';
+  $('#nextName').textContent=nx?nx.title:'End of set';
   $('#next').disabled=!nx;$('#prev').disabled=i<=0;
 }
 function showBpm(){
@@ -465,7 +470,10 @@ function hold(btn,fn){
   btn.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn()}});
 }
 function tapper(cb){let ts=[];return()=>{const t=performance.now();if(ts.length&&t-ts[ts.length-1]>2000)ts=[];ts.push(t);if(ts.length>6)ts.shift();if(ts.length>1)cb(clampBpm(60000/((ts[ts.length-1]-ts[0])/(ts.length-1))))}}
-function onTap(btn,fn){btn.addEventListener('pointerdown',e=>{if(e.button>0)return;e.preventDefault();fn()});btn.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn()}})}
+function onTap(btn,fn){
+  const go=()=>{btn.classList.remove('tapped');void btn.offsetWidth;btn.classList.add('tapped');fn()};/* restart the flash on every tap */
+  btn.addEventListener('animationend',()=>btn.classList.remove('tapped'));
+  btn.addEventListener('pointerdown',e=>{if(e.button>0)return;e.preventDefault();go()});btn.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}})}
 
 hold($('#minus'),()=>{const s=cur();if(s)setLive(bpmOf(s)-1)});
 hold($('#plus'),()=>{const s=cur();if(s)setLive(bpmOf(s)+1)});
