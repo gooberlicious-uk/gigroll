@@ -36,7 +36,7 @@
    COLOUR stage black, chalk-white ink, spike-tape yellow #ffd23f, downbeat red #ff4433
    TYPE Barlow Condensed for titles and numerals + Barlow for notes
    LAYOUT tablet: set list column left, stage panel right; phone: the list, tap a song for a full-screen stage view */
-:root{color-scheme:dark;--bg:#0b0b0d;--panel:#15151a;--panel2:#202028;--line:#2d2d36;--ink:#f5f2ea;--mute:#a3a097;--tape:#ffd23f;--hit:#ffe99f;--dark:#141210;--ontape:#141210;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--gl:max(16px,env(safe-area-inset-left,0px));--gr:max(16px,env(safe-area-inset-right,0px));--cond:"Barlow Condensed","Arial Narrow",system-ui,sans-serif}
+:root{color-scheme:dark;--bg:#0b0b0d;--panel:#15151a;--panel2:#202028;--line:#2d2d36;--ink:#f5f2ea;--mute:#a3a097;--tape:#ffd23f;--hit:#ffffff;--dark:#141210;--ontape:#141210;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--gl:max(16px,env(safe-area-inset-left,0px));--gr:max(16px,env(safe-area-inset-right,0px));--cond:"Barlow Condensed","Arial Narrow",system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -109,10 +109,14 @@ main{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);min-he
 .play{min-height:64px;border-radius:16px;background:var(--tape);color:var(--ontape);font:700 28px/1 var(--cond);display:flex;align-items:center;justify-content:center;gap:10px}
 .play.on{background:var(--ink);color:var(--dark)}
 .tapb{border-radius:16px;background:var(--panel2);border:1px solid var(--line);font:700 24px/1 var(--cond)}
-/* each tap flashes the button in the main colour (Tap here and Tap tempo in the song editor) */
-@keyframes tapPulse{from{background:var(--tape);border-color:var(--tape);color:var(--ontape);transform:scale(1.06)}}
-@keyframes tapFlash{from{background:var(--tape);border-color:var(--tape);color:var(--ontape)}}
-.tapped{animation:tapPulse .3s ease-out}
+/* each tap flashes the button (Tap here and Tap tempo in the song editor): a layer of the main colour sits over the
+   button, under its label, and fades out to transparent. Nothing else changes colour, so nothing mixes towards white */
+.tapper{position:relative;isolation:isolate}
+.tapper::after{content:"";position:absolute;inset:-1px;border-radius:inherit;background:var(--tape);opacity:0;z-index:-1;pointer-events:none}
+@keyframes tapGrow{from{transform:scale(1.06)}}
+@keyframes tapFade{from{opacity:1}to{opacity:0}}
+.tapped{animation:tapGrow .3s ease-out}
+.tapped::after{animation:tapFade .3s ease-out}
 .notes{font-size:clamp(19px,2.1vw,24px);line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;max-width:62ch}
 .notes:empty::before{content:"No notes for this song. Tap Edit to add some.";color:var(--mute)}
 .lyrics{font-size:var(--lsize,24px);line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;max-width:40em}
@@ -187,7 +191,7 @@ body.lock{overflow:hidden}
 .seg span{display:none}
 .seg button{padding:0 10px}
 }
-@media(prefers-reduced-motion:reduce){.stage,.stage.open{transition:none}.tapped{animation-name:tapFlash}}
+@media(prefers-reduced-motion:reduce){.stage,.stage.open{transition:none}.tapped{animation:none}}
 </style>
 </head>
 <body>
@@ -259,11 +263,11 @@ body.lock{overflow:hidden}
   <div class="card">
     <h3>Set and settings</h3>
     <label class="f">Set name<input id="mName" maxlength="80"></label>
-    <label class="tog"><span>Accent beat 1<small>Beat 1 lights in a paler shade of the main colour, and clicks higher. Applies to every song.</small></span><input type="checkbox" id="pAccent"></label>
+    <label class="tog"><span>Accent beat 1<small>Beat 1 lights white instead of the main colour, and clicks higher. Applies to every song.</small></span><input type="checkbox" id="pAccent"></label>
     <label class="tog"><span>Click sound<small>Off by default. Uses the phone speaker or headphones.</small></span><input type="checkbox" id="pSound"></label>
     <label class="tog"><span>Start the beat when I change song<small>Otherwise it stops between songs</small></span><input type="checkbox" id="pAuto"></label>
     <h4 style="display:flex;align-items:center;gap:10px">Colour<button class="btn small" id="colReset">Reset colour</button></h4>
-    <div class="colrow"><span>Main colour<small>Buttons, the beat light and highlights. Beat 1 uses a mix of half white, half this colour.</small></span><div class="swatches" id="swTape"></div></div>
+    <div class="colrow"><span>Main colour<small>Buttons, the beat light and highlights. Beat 1 lights white when Accent beat 1 is on.</small></span><div class="swatches" id="swTape"></div></div>
     <h4>Share and back up</h4>
     <div class="acts pair"><button class="btn" id="mCopyList">Copy song list</button><button class="btn bad" id="mClear">Clear all songs</button></div>
     <div class="acts pair"><button class="btn" id="mSaveFile">Save backup file</button><button class="btn" id="mOpenFile">Open backup file</button><input type="file" class="vh" id="mFile" accept=".json,application/json,.txt,text/plain" tabindex="-1" aria-hidden="true"></div>
@@ -487,7 +491,7 @@ function hold(btn,fn){
 function tapper(cb){let ts=[];return()=>{const t=performance.now();if(ts.length&&t-ts[ts.length-1]>2000)ts=[];ts.push(t);if(ts.length>6)ts.shift();if(ts.length>1)cb(clampBpm(60000/((ts[ts.length-1]-ts[0])/(ts.length-1))))}}
 function onTap(btn,fn){
   const go=()=>{btn.classList.remove('tapped');void btn.offsetWidth;btn.classList.add('tapped');fn()};/* restart the flash on every tap */
-  btn.addEventListener('animationend',()=>btn.classList.remove('tapped'));
+  btn.classList.add('tapper');btn.addEventListener('animationend',()=>btn.classList.remove('tapped'));
   btn.addEventListener('pointerdown',e=>{if(e.button>0)return;e.preventDefault();go()});btn.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}})}
 
 hold($('#minus'),()=>{const s=cur();if(s)setLive(bpmOf(s)-1)});
@@ -551,9 +555,7 @@ const DEFCOL={tape:'#ffd23f'},PICK=[['tape','#swTape']];
 const hexOk=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v.toLowerCase():null;
 const colOf=k=>hexOk(prefs[k])||DEFCOL[k];
 function textOn(h){const c=[1,3,5].map(i=>{const v=parseInt(h.slice(i,i+2),16)/255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*c[0]+.7152*c[1]+.0722*c[2]>.179?'#141210':'#ffffff'}
-/* beat 1 = 50% white + 50% main colour */
-const halfWhite=h=>'#'+[1,3,5].map(i=>Math.round((parseInt(h.slice(i,i+2),16)+255)/2).toString(16).padStart(2,'0')).join('');
-function applyColours(){const r=document.documentElement.style,t=colOf('tape');r.setProperty('--tape',t);r.setProperty('--hit',halfWhite(t));r.setProperty('--ontape',textOn(t))}
+function applyColours(){const r=document.documentElement.style,t=colOf('tape');r.setProperty('--tape',t);r.setProperty('--ontape',textOn(t))/* beat 1 (--hit) is always white */}
 function syncSwatches(){
   for(const[k,id]of PICK){
     const cur=colOf(k),box=$(id),inp=box.querySelector('input');
