@@ -22,15 +22,15 @@ GigRoll is hosted on GitHub Pages at **https://gigroll.thelastcallsocialclub.co.
 1. Open the link on each device:
    - **iPhone / iPad (Safari):** Share button, then **Add to Home Screen**.
    - **Android (Chrome):** the ⋮ menu, then **Install app** or **Add to Home screen**.
-2. Open it once while you have signal. After that it works offline.
+2. Open it once while you have signal. After that it works offline. On a weak signal it opens the saved copy after 3 seconds.
 
 Each device keeps its own copy of the set. To move a set between devices, or keep a copy, use **Settings (gear) → Save backup file**. On iPhone and iPad it opens the share sheet (Save to Files, AirDrop, Messages); other devices usually download a `.json` file. On the other device, use **Settings → Open backup file** and pick that file. It replaces the set straight away, and **Undo** shows for a few seconds. Backups include lyrics. Each set is stored only in that device's browser, never on a server. After the first change you save, the app asks the browser to keep its data even when the device is short of space (Chrome and Safari decide on their own; Firefox may ask). **Settings** says whether the browser agreed.
 
 ## Updating it
 
 1. Change `index.html`.
-2. Raise `VERSION` in `sw.js` (for example from `gigroll-v9` to `gigroll-v10`) so installed copies pick up the new version.
-3. Commit and push to `main`. GitHub Pages republishes within a minute or two, and each device gets the new version the next time it opens the app with signal.
+2. Raise `VERSION` in `sw.js` (for example from `gigroll-v9` to `gigroll-v10`) so installed copies pick up the new version. The number shows in the bottom corner of Settings.
+3. Commit and push to `main`. GitHub Pages republishes within a minute or two, and each device gets the new version the next time it opens the app with signal. On a weak signal it opens the saved copy and has the new one ready for the time after.
 
 Leave the `CNAME` file in place: it holds the custom domain, and deleting it switches the site back to the github.io address.
 

@@ -143,6 +143,7 @@ textarea{resize:vertical;line-height:1.45}
 .stepper input{text-align:center;font:700 26px/1 var(--cond);padding:8px 4px}
 .acts{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .acts .sp{flex:1}
+.ver{align-self:flex-end;font-size:12px;color:var(--mute)}
 .tog{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;font-size:17px;border-bottom:1px solid var(--line)}
 .tog small{display:block;font-size:14px;color:var(--mute)}
 .tog input{appearance:none;-webkit-appearance:none;width:54px;height:32px;min-height:0;border-radius:999px;background:var(--panel2);border:1px solid var(--line);position:relative;padding:0;flex:none;cursor:pointer}
@@ -271,7 +272,7 @@ body.lock{overflow:hidden}
     <div class="acts pair"><button class="btn" id="mCopyList">Copy song list</button><button class="btn bad" id="mClear">Clear all songs</button></div>
     <div class="acts pair"><button class="btn" id="mSaveFile">Save backup file</button><button class="btn" id="mOpenFile">Open backup file</button><input type="file" class="vh" id="mFile" accept=".json,application/json,.txt,text/plain" tabindex="-1" aria-hidden="true"></div>
     <p class="hint" id="syncLine"></p>
-    <div class="acts"><span class="sp"></span><button class="btn primary" data-close>Done</button></div>
+    <div class="acts"><span class="sp ver" id="appVer"></span><button class="btn primary" data-close>Done</button></div>
   </div>
 </div>
 
@@ -545,6 +546,8 @@ $('#back').onclick=closeStage;
 $('#stEdit').onclick=()=>{if(curId)openEditor(curId)};
 document.querySelectorAll('[data-add]').forEach(b=>b.addEventListener('click',()=>openEditor(null)));
 
+/* the version is the name of the offline copy, set in sw.js */
+function showVer(){try{caches.keys().then(k=>{const n=Math.max(0,...k.map(x=>+(/^gigroll-v(\d+)$/.exec(x)||[])[1]||0));$('#appVer').textContent=n?'GigRoll v'+n:''}).catch(()=>{})}catch(e){}}
 function openSheet(sel){closeSheet();openSh=$(sel);openSh.hidden=false}
 function closeSheet(){if(openSh)openSh.hidden=true;openSh=null}
 document.querySelectorAll('.sheet').forEach(sh=>sh.addEventListener('click',e=>{if(e.target===sh||e.target.closest('[data-close]'))closeSheet()}));
@@ -584,7 +587,7 @@ $('#fDel').onclick=()=>{
 /* menu */
 $('#menuBtn').onclick=()=>{
   $('#mName').value=data.name;$('#pAccent').checked=prefs.accent;syncSwatches();$('#pSound').checked=prefs.sound;$('#pAuto').checked=prefs.auto;
-  $('#mClear').textContent='Clear all songs';openSheet('#menu');
+  $('#mClear').textContent='Clear all songs';showVer();openSheet('#menu');
 };
 $('#mName').addEventListener('change',()=>{data.name=$('#mName').value.trim()||'My set';save();renderList()});
 /* colours: kept per device with the other settings */
