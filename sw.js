@@ -1,6 +1,6 @@
 // Offline support: the app keeps working at a gig with no signal.
 // Bump VERSION whenever index.html changes so devices pick up the new copy.
-const VERSION = 'gigroll-v9';
+const VERSION = 'gigroll-v10';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

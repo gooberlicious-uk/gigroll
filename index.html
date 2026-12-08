@@ -305,7 +305,7 @@ const idx=()=>data.songs.findIndex(s=>s.id===curId);
 const bpmOf=s=>live[s.id]??s.bpm;
 const firstLine=s=>(s.notes.split('\n').find(l=>l.trim())||'').trim()||(s.key?'Key '+s.key:'');
 
-function save(){data.updated=Date.now();data.sample=false;lsSet(KEY,data);sync.queue()}
+function save(){data.updated=Date.now();data.sample=false;lsSet(KEY,data);sync.queue();keepStorage()}
 function savePrefs(){prefs.cur=curId;lsSet(PKEY,prefs)}
 
 function renderList(){
@@ -600,8 +600,16 @@ document.addEventListener('keydown',e=>{
 
 /* sync: always saved on this device; when opened from Claude, also kept in the viewer's private cloud copy */
 const syncMsg={local:'Saved on this device.',connecting:'Saved on this device. Connecting to your Claude account…',synced:'Saved on this device and in your Claude account, so the set is the same on your phone and tablet.',offline:'Saved on this device. Your Claude account can\'t be reached right now; changes will sync when it can.',big:'Saved on this device, but the set is too big to sync to your Claude account. Shorten some lyrics to sync it again.'};
-function status(k){$('#syncLine').textContent=syncMsg[k]}
+/* ask the browser to keep this site's data even when the device is short of space. Chrome and Safari decide without asking; Firefox may ask once.
+   It's asked after the first change saved in each visit, never on load, so nobody gets a prompt just for opening the app */
+let kept=false,keepAsked=false,lastStatus='local';
+function keepStorage(){
+  if(keepAsked||!navigator.storage||!navigator.storage.persist)return;keepAsked=true;
+  navigator.storage.persisted().then(p=>p||navigator.storage.persist()).then(p=>{kept=!!p;status(lastStatus)}).catch(()=>{});
+}
+function status(k){lastStatus=k;$('#syncLine').textContent=syncMsg[k]+(kept&&k==='local'?' This browser has agreed not to clear it to free up space.':'')}
 status('local');
+if(navigator.storage&&navigator.storage.persisted)navigator.storage.persisted().then(p=>{kept=!!p;status(lastStatus)}).catch(()=>{});
 const sync={ref:null,writing:false,dirty:false,t:0,
   queue(){if(!this.ref)return;this.dirty=true;clearTimeout(this.t);this.t=setTimeout(()=>this.flush(),700)},
   async flush(){
