@@ -20,7 +20,7 @@ GigRoll is hosted on GitHub Pages at **https://gigroll.thelastcallsocialclub.co.
    - **Android (Chrome):** the ⋮ menu, then **Install app** or **Add to Home screen**.
 2. Open it once while you have signal. After that it works offline.
 
-Each device keeps its own copy of the set. To move a set between devices, use **Settings (gear) → Copy backup**, then on the other device **Settings → Import a backup**. Backups include lyrics. Each set is stored only in that device's browser, never on a server. After the first change you save, the app asks the browser to keep its data even when the device is short of space (Chrome and Safari decide on their own; Firefox may ask). **Settings** says whether the browser agreed.
+Each device keeps its own copy of the set. To move a set between devices, use **Settings (gear) → Copy backup**, then on the other device **Settings → Import a backup** and paste it into the box. The backup replaces that device's set as soon as you paste it, and **Undo** shows for a few seconds. Backups include lyrics. Each set is stored only in that device's browser, never on a server. After the first change you save, the app asks the browser to keep its data even when the device is short of space (Chrome and Safari decide on their own; Firefox may ask). **Settings** says whether the browser agreed.
 
 ## Updating it
 
