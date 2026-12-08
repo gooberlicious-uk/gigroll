@@ -142,7 +142,7 @@ h4 .btn{margin-left:auto}
 .swatches input.custom::-moz-color-swatch{opacity:1}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch}
 .pair .btn{white-space:normal;text-align:center;line-height:1.2;padding:6px 12px}
-.importbox{display:grid;gap:10px}
+.vh{position:absolute;width:1px;height:1px;min-height:0;padding:0;border:0;opacity:0;overflow:hidden;pointer-events:none}
 .toast{position:fixed;left:50%;bottom:calc(16px + var(--sb));transform:translateX(-50%);z-index:60;background:var(--ink);color:var(--dark);border-radius:14px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:12px;font-weight:600;width:max-content;max-width:calc(100% - 32px);min-height:52px}
 .toast button{min-height:40px;padding:0 14px;border-radius:10px;background:var(--dark);color:var(--ink)}
 @media(min-width:760px){.sheet{place-items:center}.card{border-radius:22px;padding:24px}}
@@ -245,9 +245,8 @@ body.lock{overflow:hidden}
     <h4 style="display:flex;align-items:center;gap:10px">Colour<button class="btn small" id="colReset">Reset colour</button></h4>
     <div class="colrow"><span>Main colour<small>Buttons, the beat light and highlights. Beat 1 uses a mix of half white, half this colour.</small></span><div class="swatches" id="swTape"></div></div>
     <h4>Share and back up</h4>
-    <div class="acts pair"><button class="btn" id="mCopyList">Copy song list</button><button class="btn" id="mCopyBackup">Copy backup</button></div>
-    <div class="acts pair"><button class="btn" id="mImportBtn" aria-expanded="false" aria-controls="mImportBox">Import a backup</button><button class="btn bad" id="mClear">Clear all songs</button></div>
-    <div class="importbox" id="mImportBox" hidden><textarea id="mPaste" rows="4" placeholder="Paste a copied backup here"></textarea><p class="hint">Pasting a backup replaces this set straight away. You can undo it for a few seconds afterwards.</p><button class="btn primary" id="mImport">Replace this set with the backup</button></div>
+    <div class="acts pair"><button class="btn" id="mCopyList">Copy song list</button><button class="btn bad" id="mClear">Clear all songs</button></div>
+    <div class="acts pair"><button class="btn" id="mSaveFile">Save backup file</button><button class="btn" id="mOpenFile">Open backup file</button><input type="file" class="vh" id="mFile" accept=".json,application/json,.txt,text/plain" tabindex="-1" aria-hidden="true"></div>
     <p class="hint" id="syncLine"></p>
     <div class="acts"><span class="sp"></span><button class="btn primary" data-close>Done</button></div>
   </div>
@@ -519,7 +518,7 @@ $('#fDel').onclick=()=>{
 /* menu */
 $('#menuBtn').onclick=()=>{
   $('#mName').value=data.name;$('#pAccent').checked=prefs.accent;syncSwatches();$('#pSound').checked=prefs.sound;$('#pAuto').checked=prefs.auto;
-  $('#mClear').textContent='Clear all songs';$('#mPaste').value='';showImport(false);openSheet('#menu');
+  $('#mClear').textContent='Clear all songs';openSheet('#menu');
 };
 $('#mName').addEventListener('change',()=>{data.name=$('#mName').value.trim()||'My set';save();renderList()});
 const showAccent=()=>$('#metro').classList.toggle('noacc',!prefs.accent);
@@ -563,23 +562,39 @@ $('#lPlus').onclick=()=>lyricSize(2);
 /* on phones the song view sits under the header, so the view switch and settings stay in reach */
 const hro=new ResizeObserver(()=>document.documentElement.style.setProperty('--hh',$('.top').offsetHeight+'px'));hro.observe($('.top'));
 function copy(text,msg){
-  const fail=()=>{const t=$('#mPaste');t.value=text;showImport(true);t.focus();t.select();toast('Copy was blocked, so the text is selected in the box below')};
+  /* older or locked-down browsers: copy through a hidden text box instead */
+  const fail=()=>{const t=document.createElement('textarea');t.value=text;t.readOnly=true;t.style.cssText='position:fixed;top:0;opacity:0';document.body.append(t);t.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}t.remove();toast(ok?msg:'This browser blocked copying')};
   try{navigator.clipboard.writeText(text).then(()=>toast(msg),fail)}catch(e){fail()}
 }
 $('#mCopyList').onclick=()=>copy(data.name+'\n'+data.songs.map((s,i)=>`${i+1}. ${s.title} (${s.bpm} BPM, ${s.sig}${s.key?', '+s.key:''})`).join('\n'),'Song list copied, ready to paste to the band');
-$('#mCopyBackup').onclick=()=>copy(JSON.stringify({app:'gigroll',name:data.name,songs:data.songs}),'Backup copied. Paste it somewhere safe.');
-/* import: pasting a backup loads it straight away (with Undo); the button is there for text typed or edited in the box */
-function showImport(on){$('#mImportBox').hidden=!on;$('#mImportBtn').setAttribute('aria-expanded',on)}
-$('#mImportBtn').onclick=()=>{const on=$('#mImportBox').hidden;showImport(on);if(on){$('#mPaste').focus({preventScroll:true});$('#mImportBox').scrollIntoView({block:'nearest'})}};
-function importBackup(){
-  let d=null;try{d=clean(JSON.parse($('#mPaste').value))}catch(e){}
+const backup=sp=>JSON.stringify({app:'gigroll',name:data.name,songs:data.songs},null,sp);
+/* backup file: phones get the share sheet (Save to Files, AirDrop, Messages) because downloads from a home-screen app are unreliable there;
+   elsewhere, or where the browser won't share a .json file (Chrome on Android), it downloads */
+$('#mSaveFile').onclick=()=>{
+  const d=new Date(),day=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const name=(data.name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g,'').trim()||'GigRoll')+' - GigRoll backup '+day+'.json';
+  const blob=new Blob([backup(2)],{type:'application/json'});
+  const download=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);toast('Backup file saved: '+name)};
+  let file=null;try{file=new File([blob],name,{type:'application/json'})}catch(e){}
+  if(file&&matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[file]})){
+    navigator.share({files:[file]}).then(()=>toast('Backup file shared'),e=>{if(!e||e.name!=='AbortError')download()});
+  }else download();
+};
+/* open a backup file: it replaces the set straight away, with Undo */
+function importText(txt){
+  let d=null;try{d=clean(JSON.parse(String(txt).replace(/^\uFEFF/,'')))}catch(e){}
   if(!d||!d.songs.length){toast('That doesn\'t look like a setlist backup');return}
   const old=clone(data),oldCur=curId;
-  data=d;met.stop();curId=data.songs[0].id;savePrefs();save();closeSheet();renderAll();$('#mPaste').value='';showImport(false);
+  data=d;met.stop();curId=data.songs[0].id;savePrefs();save();closeSheet();renderAll();
   toast('Imported '+d.songs.length+' songs',()=>{data=old;curId=oldCur;savePrefs();save();renderAll()});
 }
-$('#mImport').onclick=importBackup;
-$('#mPaste').addEventListener('paste',()=>setTimeout(importBackup,0));
+$('#mOpenFile').onclick=()=>$('#mFile').click();
+$('#mFile').addEventListener('change',async()=>{
+  const f=$('#mFile').files[0];$('#mFile').value='';if(!f)return;
+  if(f.size>2e6){toast('That file is too big to be a setlist backup');return}
+  let t='';try{t=await f.text()}catch(e){}
+  importText(t);
+});
 let clearArm=0;
 $('#mClear').onclick=()=>{
   const n=data.songs.length;if(!n){toast('The set is already empty');return}
