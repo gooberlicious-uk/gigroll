@@ -102,10 +102,9 @@ main{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);min-he
 .livebox{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .pulse{display:flex;justify-content:center;height:clamp(72px,13vh,150px)}
 .pulse i{position:relative;height:100%;aspect-ratio:1;border-radius:50%;background:var(--panel2);border:1px solid var(--line)}
-/* the lit colour is a layer over the light, faded and scaled by flash() */
+/* two lit layers over the light, the main colour and white for beat 1, faded in and out by the metronome */
 .pulse i b{position:absolute;inset:-1px;border-radius:inherit;background:var(--tape);opacity:0}
-.pulse i.one b{background:var(--hit)}
-.noacc .pulse i.one b{background:var(--tape)}
+.pulse i b.acc{background:var(--hit)}
 .play{min-height:64px;border-radius:16px;background:var(--tape);color:var(--ontape);font:700 28px/1 var(--cond);display:flex;align-items:center;justify-content:center;gap:10px}
 .play.on{background:var(--ink);color:var(--dark)}
 .tapb{border-radius:16px;background:var(--panel2);border:1px solid var(--line);font:700 24px/1 var(--cond)}
@@ -225,7 +224,7 @@ body.lock{overflow:hidden}
             <button class="tapb" id="stTap">Tap</button>
           </div>
           <div class="livebox" id="liveBox" hidden><button class="btn small" id="liveReset"></button><button class="btn small" id="liveSave"></button></div>
-          <div class="pulse" id="pulse" aria-hidden="true"><i><b></b></i></div>
+          <div class="pulse" id="pulse" aria-hidden="true"><i><b></b><b class="acc"></b></i></div>
           <button class="play" id="play"></button>
         </div>
         <div class="notes" id="stNotes"></div>
@@ -377,60 +376,100 @@ function setLive(b){const s=cur();if(!s)return;b=clampBpm(b);if(b===s.bpm)delete
 function renderAll(){renderList();renderStage()}
 
 /* metronome: one light and one click on every quarter note, whatever the time signature.
-   Timed from performance.now on a short timer loop (animation frames can be throttled); clicks are scheduled ahead on Web Audio */
-const met={on:false,bpm:120,bar:4,t0:0,last:-1,raf:0,ctx:null,nextA:0,
+   Beat n falls at t0 + n quarter notes on the page clock (performance.now). A timer looks 1.5s ahead and books every beat
+   before it is due: the click on the audio clock, which plays it to the sample, and the light as an animation set to start
+   at that exact moment, which the browser runs off the main thread so a busy page can't make it late.
+   Clicks keep perfectly even spacing on the audio clock; the light follows the click, should the two clocks drift apart.
+   Beats not yet played are cancelled and booked again when the tempo, time signature, accent or sound changes */
+const AHEAD=1500;
+const met={on:false,bpm:120,bar:4,t0:0,next:0,booked:[],timer:0,ctx:null,off:null,aoff:0,
   qv(){return 60000/this.bpm},
   setTempo(b,sig){
-    const old=this.qv();
-    if(sig)this.bar=barQ(sig);
-    this.bpm=b;
-    if(this.on&&this.qv()!==old){const now=performance.now(),f=(now-this.t0)/old;this.t0=now-f*this.qv()}
+    const old=this.qv(),bar=sig?barQ(sig):this.bar;
+    if(b===this.bpm&&bar===this.bar)return;
+    this.bpm=b;this.bar=bar;
+    if(!this.on)return;
+    const now=performance.now();this.t0=now-(now-this.t0)/old*this.qv();/* keep our place in the beat */
+    this.rebook();
   },
-  start(){if(this.on||!cur())return;this.on=true;if(prefs.sound)audioOn();this.t0=performance.now()+80;this.last=-1;this.nextA=0;playLabel();wake(true);tick()},
-  stop(){if(!this.on)return;this.on=false;clearTimeout(this.raf);unflash();playLabel()},
+  rebook(){if(this.on){dropBeats();pump()}},
+  start(){
+    if(this.on||!cur())return;this.on=true;
+    if(prefs.sound)audioOn();
+    /* lead in long enough for beat 1 to be heard: the speaker's lag (Bluetooth can be 0.2s), and time for the audio to wake up the first time */
+    const c=prefs.sound&&this.ctx,lead=!c?0:c.state==='running'&&c.currentTime>0?audioLag(c)*1000:250;
+    this.t0=performance.now()+100+Math.min(500,lead);this.next=0;this.booked=[];this.off=null;
+    playLabel();wake(true);pump();
+  },
+  stop(){if(!this.on)return;this.on=false;clearTimeout(this.timer);this.booked.forEach(unbook);this.booked=[];playLabel()},
   toggle(){this.on?this.stop():this.start()}
 };
-const calm=matchMedia('(prefers-reduced-motion: reduce)'),pdot=$('#pulse i'),plit=$('#pulse b');
+const calm=matchMedia('(prefers-reduced-motion: reduce)'),pdot=$('#pulse i'),plit=$('#pulse b:not(.acc)'),pacc=$('#pulse b.acc');
 /* the light comes on at full brightness and 10% bigger, holds for the first 20% of the beat,
    then fades and shrinks together until it is dark and back to size at 80% (the animation runs for 80% of the beat; the hold is its first quarter) */
 const FADE=[{opacity:1},{opacity:1,offset:.25},{opacity:0}],SHRINK=[{transform:'scale(1.1)'},{transform:'scale(1.1)',offset:.25},{transform:'scale(1)'}];
-let anims=null,fallT=0;
-function flash(one,dur){
-  unflash();pdot.classList.toggle('one',one);
-  if(!plit.animate){plit.style.opacity=1;fallT=setTimeout(()=>{plit.style.opacity=''},dur*.5);return}
-  anims=[plit.animate(FADE,{duration:dur*.8})];
-  if(!calm.matches)anims.push(pdot.animate(SHRINK,{duration:dur*.8}));
-}
-function unflash(){if(anims){anims.forEach(a=>a.cancel());anims=null}clearTimeout(fallT);plit.style.opacity=''}
-function tick(){
-  if(!met.on)return;
-  const now=performance.now(),qv=met.qv();
-  /* beat 1 is a quarter note that lands on a bar line (a 7/8 bar is 3.5 quarters, so that is every other bar) */
-  if(now>=met.t0){const q=Math.floor((now-met.t0)/qv);if(q!==met.last){met.last=q;flash(q%met.bar===0,qv)}}
-  if(met.ctx&&prefs.sound){
-    for(let g=0;g<8;g++){
-      const a=met.nextA,t=met.t0+a*qv;if(t>now+120)break;
-      if(t>=now-10)click(a%met.bar===0&&prefs.accent,met.ctx.currentTime+Math.max(0,t-now)/1000);
-      met.nextA++
-    }
+function pump(){
+  clearTimeout(met.timer);if(!met.on)return;
+  const now=performance.now(),qv=met.qv(),c=audioClock(now),bk=met.booked;
+  const drift=c?(met.aoff-met.off)*1000:0;/* how far the audio clock has run from the page clock since the clicks were lined up */
+  while(bk.length&&bk[0].t<now-3000)bk.shift();/* forget beats long over (the slowest light lasts 2.4s) */
+  for(let t;(t=met.t0+met.next*qv)<=now+AHEAD;met.next++){
+    /* beat 1 is a quarter note that lands on a bar line (a 7/8 bar is 3.5 quarters, so that is every other bar) */
+    const acc=met.next%met.bar===0&&prefs.accent,lt=t+drift;
+    bk.push({n:met.next,t,acc,l:lt>now-20?light(acc,lt,qv*.8):null,o:null});/* a beat already gone by (the page was asleep) stays dark */
   }
-  const next=met.t0+(met.last+1)*qv-performance.now();
-  met.raf=setTimeout(tick,Math.max(1,Math.min(25,next)));
+  if(c)for(const b of bk)if(!b.o&&b.t>now){const at=met.aoff+b.t/1000;if(at>c.currentTime+.005)b.o=click(b.acc,at)}/* too late to be on time: leave it out */
+  met.timer=setTimeout(pump,50);
 }
+function light(acc,t,d){
+  const el=acc?pacc:plit;
+  if(!el.animate){const w=t-performance.now(),a=setTimeout(()=>{el.style.opacity=1},w),b=setTimeout(()=>{el.style.opacity=''},w+d*.6);return[{cancel(){clearTimeout(a);clearTimeout(b);el.style.opacity=''}}]}
+  const a=[el.animate(FADE,{duration:d})];
+  if(!calm.matches)a.push(pdot.animate(SHRINK,{duration:d}));
+  for(const x of a)x.startTime=t;/* animations keep time on the page clock too */
+  return a;
+}
+function unbook(b){if(b.l)b.l.forEach(a=>a.cancel());if(b.o)quiet(b.o)}
+function quiet(o){try{o.disconnect()}catch(e){}try{o.stop()}catch(e){}}
+function dropClicks(){const now=performance.now();for(const b of met.booked)if(b.o&&b.t>now){quiet(b.o);b.o=null}}
+function dropBeats(){/* cancel the beats not yet played, so pump books them again */
+  const now=performance.now();
+  met.booked=met.booked.filter(b=>b.t<=now+30||(unbook(b),false));/* a beat due in the next 30ms is already on its way to the speaker */
+  const last=met.booked[met.booked.length-1];
+  met.next=last?last.n+1:Math.max(0,Math.floor((now-met.t0)/met.qv())+1);
+}
+/* the audio clock, once it is running, with met.off set to turn a page time into the audio time that is heard at that moment */
+function audioClock(now){
+  const c=met.ctx;
+  if(!prefs.sound||!c||c.state!=='running'||!(c.currentTime>0))return null;
+  const ts=c.getOutputTimestamp?c.getOutputTimestamp():null;
+  const m=ts&&ts.contextTime>0&&Math.abs(ts.performanceTime-now)<1000
+    ?ts.contextTime-ts.performanceTime/1000/* which sample the speaker is playing, and when */
+    :c.currentTime-now/1000-(c.outputLatency||c.baseLatency||0);
+  if(met.off===null||Math.abs(m-met.off)>.05){met.off=met.aoff=m;dropBeats()}/* first reading, or the audio clock jumped: line the clicks up afresh */
+  else met.off+=(m-met.off)*.05;/* follow the two clocks' slow drift, smoothing out jitter */
+  return c;
+}
+/* how far ahead of what is heard the audio is being made */
+function audioLag(c){const ts=c.getOutputTimestamp?c.getOutputTimestamp():null;return Math.max(0,ts&&ts.contextTime>0?c.currentTime-ts.contextTime:c.outputLatency||c.baseLatency||0)}
 function audioOn(){
-  try{if(!met.ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;met.ctx=new AC()}if(met.ctx.state!=='running')met.ctx.resume().catch(()=>{})}catch(e){met.ctx=null}
+  try{
+    if(!met.ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;met.ctx=new AC();
+      met.ctx.onstatechange=()=>{if(met.ctx.state==='running')pump();else{met.off=null;dropClicks()}}}/* paused audio (a phone call) freezes its clock */
+    if(met.ctx.state!=='running')met.ctx.resume().catch(()=>{})
+  }catch(e){met.ctx=null}
 }
 function click(acc,t){
   const c=met.ctx,o=c.createOscillator(),g=c.createGain();
   o.frequency.value=acc?1650:1000;
   g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(acc?.9:.5,t+.002);g.gain.exponentialRampToValueAtTime(.0001,t+.05);
-  o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+.06);
+  o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+.06);return o;
 }
 function playLabel(){const p=$('#play');p.classList.toggle('on',met.on);p.innerHTML=met.on?ICON.stop+'Stop':ICON.play+'Start';p.setAttribute('aria-pressed',met.on)}
 
 let wl=null;
 async function wake(on){try{if(on&&!wl&&navigator.wakeLock&&document.visibilityState==='visible'){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake(true)});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){wake(true);if(met.on){if(prefs.sound)audioOn();pump()}}});
 document.addEventListener('pointerdown',()=>wake(true),{once:true});
 
 function go(id,open){
@@ -548,7 +587,6 @@ $('#menuBtn').onclick=()=>{
   $('#mClear').textContent='Clear all songs';openSheet('#menu');
 };
 $('#mName').addEventListener('change',()=>{data.name=$('#mName').value.trim()||'My set';save();renderList()});
-const showAccent=()=>$('#metro').classList.toggle('noacc',!prefs.accent);
 /* colours: kept per device with the other settings */
 const COLS=[['#ff4433','Red'],['#ff9f1c','Orange'],['#ffd23f','Yellow'],['#3ddc84','Green'],['#4f8cff','Blue'],['#ff5fa2','Pink'],['#f5f2ea','White']];
 const DEFCOL={tape:'#ffd23f'},PICK=[['tape','#swTape']];
@@ -571,8 +609,8 @@ for(const[k,id]of PICK){
   box.querySelector('input').addEventListener('input',e=>setColour(k,e.target.value));
 }
 $('#colReset').onclick=()=>{prefs.tape=DEFCOL.tape;delete prefs.hit;applyColours();syncSwatches();savePrefs()};
-$('#pAccent').onchange=e=>{prefs.accent=e.target.checked;showAccent();savePrefs()};
-$('#pSound').onchange=e=>{prefs.sound=e.target.checked;if(prefs.sound){audioOn();met.nextA=Math.max(0,Math.ceil((performance.now()-met.t0)/met.qv()))}savePrefs()};
+$('#pAccent').onchange=e=>{prefs.accent=e.target.checked;met.rebook();savePrefs()};
+$('#pSound').onchange=e=>{prefs.sound=e.target.checked;met.off=null;if(prefs.sound){audioOn();pump()}else dropClicks();savePrefs()};
 $('#pAuto').onchange=e=>{prefs.auto=e.target.checked;savePrefs()};
 /* stage view: metronome or lyrics, plus lyric text size (kept per device) */
 function showView(){const ly=prefs.view==='lyrics';stage.classList.toggle('ly',ly);$('#vMetro').setAttribute('aria-pressed',!ly);$('#vLyrics').setAttribute('aria-pressed',ly);$('#lyrics').style.setProperty('--lsize',lyricPx()+'px')}
@@ -694,7 +732,7 @@ let tries=0;
 /* offline install when hosted as its own site */
 try{if('serviceWorker' in navigator&&window.top===window&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 
-applyColours();playLabel();showAccent();showView();renderAll();
+applyColours();playLabel();showView();renderAll();
 }
 </script>
 </body>
