@@ -1,7 +1,7 @@
 // Offline support: the app keeps working at a gig with no signal.
 // Bump VERSION whenever index.html changes so devices pick up the new copy.
-const VERSION = 'gigroll-v11';
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const VERSION = 'gigroll-v12';
+const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)));

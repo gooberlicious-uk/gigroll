@@ -1,6 +1,6 @@
 # GigRoll
 
-A setlist for drummers playing live: songs in drag-and-drop order, short reminder notes, lyrics, and a visual metronome for each song's tempo. One web app that runs on iPad, iPhone and Android.
+Tools for performing musicians: a setlist that keeps every song's tempo, key, lyrics and performance notes, plus a built-in metronome. One web app that runs on iPad, iPhone and Android.
 
 ## Files
 
@@ -10,6 +10,10 @@ A setlist for drummers playing live: songs in drag-and-drop order, short reminde
 | `manifest.webmanifest` | Lets Android and iOS install it as a home-screen app |
 | `sw.js` | Lets it keep working with no signal |
 | `icon-192.png`, `icon-512.png` | Home-screen icons |
+| `icon-maskable-512.png` | Android home-screen icon, with the drawing kept inside the shape Android cuts icons to |
+| `apple-touch-icon.png` | iPhone and iPad home-screen icon |
+| `icon.svg` | Browser-tab icon (the same drawing as the PNG icons) |
+| `share.png` | The picture shown when someone shares the link (in Messages, WhatsApp and the like) |
 
 ## Open it
 
