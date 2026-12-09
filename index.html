@@ -92,15 +92,17 @@ main{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);min-he
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .chip{border:1px solid var(--line);border-radius:999px;padding:2px 12px;font-size:15px;color:var(--mute);white-space:nowrap}
 .metro{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:16px;display:grid;gap:14px;align-content:start}
-/* tempo row: + and − stacked on the left, the BPM in the middle, Tap on the right at the full height of the row */
-.bpmrow{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:10px}
+/* tempo row: + and − stacked on the left, the BPM in the middle, Tap on the right at the full height of the row.
+   The side columns grow together until Tap is square, as long as a three-digit tempo still fits between them;
+   the middle always keeps room for three digits, so the buttons don't move when the tempo changes */
+.bpmrow{--num:clamp(72px,min(12vw,16vh),150px);--row:max(calc(var(--num)*.88 + 20px),120px);display:grid;grid-template-columns:minmax(56px,var(--row)) minmax(min-content,auto) minmax(56px,var(--row));grid-template-rows:var(--row);gap:10px}
 .nudges{display:grid;grid-auto-rows:minmax(56px,1fr);gap:8px}
 .nudge{border-radius:16px;background:var(--panel2);border:1px solid var(--line);font:500 36px/1 Barlow,sans-serif}
 .big{text-align:center;display:grid;align-content:center}
-.big b{display:block;font:700 clamp(72px,min(12vw,16vh),150px)/.88 var(--cond);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-.big span{display:block;color:var(--mute);font-size:15px;margin-top:4px}
+.big b{display:block;min-width:1.44em;font:700 var(--num)/.88 var(--cond);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.big span{display:block;color:var(--mute);font-size:15px;line-height:1}
 .livebox{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-.pulse{display:flex;justify-content:center;height:clamp(72px,13vh,150px)}
+.pulse{display:flex;justify-content:center;height:clamp(72px,13vh,150px);margin:10px 0}
 .pulse i{position:relative;height:100%;aspect-ratio:1;border-radius:50%;background:var(--panel2);border:1px solid var(--line)}
 /* two lit layers over the light, the main colour and white for beat 1, faded in and out by the metronome */
 .pulse i b{position:absolute;inset:-1px;border-radius:inherit;background:var(--tape);opacity:0}
@@ -183,8 +185,7 @@ main{display:block}
 .back{display:inline-flex}
 .sbody,.snav{padding-left:var(--gl)}
 .stitle{font-size:clamp(32px,9vw,44px)}
-.big b{font-size:clamp(76px,24vw,112px)}
-.bpmrow{grid-template-columns:56px minmax(0,1fr) 56px}
+.bpmrow{--num:clamp(76px,24vw,112px);--row:max(calc(var(--num)*.88 + 20px),104px)}
 .nudges{grid-auto-rows:minmax(48px,1fr)}
 body.lock{overflow:hidden}
 .brand h1{font-size:24px}
